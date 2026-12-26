@@ -69,10 +69,10 @@ def test_variance_of_one_pair_from_generalised_least_squares():
     cell = np.unique(line * 100 + site, return_inverse=True)[1]
     V = np.diag(sd**2) + 0.25 * (cell[:, None] == cell[None])
     X = np.hstack([np.eye(at)[line], np.eye(site.max() + 1)[site]])
-    G = np.linalg.pinv(X.T @ np.linalg.solve(V, X))
+    G = np.linalg.pinv(X.T @ np.linalg.solve(V, X), rcond=1e-10, hermitian=True)
     l = np.zeros(len(G))
     l[10], l[at - 1] = 1, -1  # own lines of the first and the last partner
-    C = np.linalg.pinv(F.full_information(P, 0.5))
+    C = np.linalg.pinv(F.full_information(P, 0.5), rcond=1e-10, hermitian=True)
     m = l[:at]
     assert m @ C @ m == pytest.approx(l @ G @ l, rel=1e-6)
 
