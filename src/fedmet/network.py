@@ -84,18 +84,28 @@ def pooled_variances(
 
     histories: for each partner arrays (yields: lines x sites x plots). Each partner computes
     its mean squares; only sums over all partners are revealed.
+
+    Missing plots (NaN) are allowed. With n plots in a cell, the expected sum of squares for
+    interaction of the cell means is (l-1)(e-1) (ge + error * mean of 1/n), so the harmonic mean
+    of n takes the place of the number of plots. Lines without any yield at some site count for
+    the error only.
     """
     names = [f"partner {i}" for i in range(len(histories))]
     keys = keys or pairwise_keys(names)
     parts = []
     for y in histories:
-        l, e, r = y.shape
-        cell = y.mean(2)
+        y = np.asarray(y, float)
+        n = np.isfinite(y).sum(2)
+        cell = np.where(n > 0, np.nansum(y, 2) / np.maximum(n, 1), 0.0)
+        within, free = np.nansum((y - cell[..., None]) ** 2), np.maximum(n - 1, 0).sum()
+        full = (n > 0).all(1)
+        l, e = int(full.sum()), y.shape[1]
+        if l < 2:
+            raise ValueError("a partner needs two lines with a yield at every site")
+        cell, r = cell[full], 1 / np.mean(1 / n[full])
         inter = cell - cell.mean(0) - cell.mean(1, keepdims=True) + cell.mean()
-        parts.append(
-            np.array([((y - cell[..., None]) ** 2).sum(), l * e * (r - 1), r * (inter**2).sum(),
-                      (l - 1) * (e - 1), (l - 1) * (e - 1) * r])
-        )  # fmt: skip
+        df = (l - 1) * (e - 1)
+        parts.append(np.array([within, free, r * (inter**2).sum(), df, df * r]))
     total = unmask_sum([mask(n, x, keys[n], "variances") for n, x in zip(names, parts)])
     error = total[0] / total[1]
     ge = max(0.0, (total[2] - total[3] * error) / total[4])

@@ -138,3 +138,38 @@ def test_names_must_differ():
     P[1].name = P[0].name
     with pytest.raises(ValueError, match="different names"):
         F.Network(P, 0.5)
+
+
+def test_missing_plots_in_past_trials():
+    """One lost plot used to give an error variance of minus thirteen million."""
+    rng = np.random.default_rng(6)
+    past = []
+    for r in (2, 3, 4):
+        y = (
+            rng.normal(0, 0.7, (40, 9, 1))
+            + rng.normal(0, 1.2, (40, 9, r))
+            + rng.normal(size=(9, 1))
+        )
+        past.append(y)
+    whole = F.pooled_variances(past)
+    gaps = [np.where(rng.random(y.shape) < 0.05, np.nan, y) for y in past]
+    v = F.pooled_variances(gaps)
+    assert v["error"] == pytest.approx(whole["error"], rel=0.06) == pytest.approx(1.44, rel=0.1)
+    assert v["interaction"] == pytest.approx(whole["interaction"], rel=0.15)
+
+
+def test_unequal_cells_do_not_bias_the_interaction():
+    rng = np.random.default_rng(7)
+    lost = rng.random((6, 5, 4)) < 0.4
+    lost[..., 0] = False  # every cell keeps at least one plot
+    y = rng.normal(0, 1, (3000, 6, 5, 1)) + rng.normal(0, 2, (3000, 6, 5, 4))
+    v = [F.pooled_variances([np.where(lost, np.nan, x)] * 2) for x in y]
+    assert np.mean([x["error"] for x in v]) == pytest.approx(4, rel=0.03)
+    # negative estimates are set to 0, which adds a little
+    assert np.mean([x["interaction"] for x in v]) == pytest.approx(1, abs=0.12)
+
+
+def test_missing_values_cannot_be_masked():
+    keys = F.pairwise_keys(["a", "b"])
+    with pytest.raises(ValueError, match="missing"):
+        F.mask("a", np.array([1.0, np.nan]), keys["a"], "x")
