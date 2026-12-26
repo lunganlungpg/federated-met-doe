@@ -33,6 +33,8 @@ def _stream(key: bytes, round_: str, size: int) -> np.ndarray:
 def mask(me: str, values: np.ndarray, keys: Mapping[str, bytes], round_: str) -> np.ndarray:
     """The message of one partner: fixed-point values plus masks, modulo 2^64."""
     x = np.asarray(values, float).ravel()
+    if not np.isfinite(x).all():
+        raise ValueError("a missing or infinite value cannot be masked")
     if np.abs(x).max(initial=0) * SCALE * (len(keys) + 1) >= 2.0**63:
         raise ValueError("a value is too large for the fixed-point format")
     out = np.round(x * SCALE).astype(np.int64).astype(np.uint64)
